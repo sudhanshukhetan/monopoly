@@ -1,0 +1,291 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(circle at 50% 15%, rgba(139, 92, 246, 0.24), transparent 44%),
+    radial-gradient(circle at 12% 75%, rgba(16, 185, 129, 0.14), transparent 38%),
+    radial-gradient(circle at 88% 72%, rgba(236, 72, 153, 0.14), transparent 40%),
+    radial-gradient(circle at 50% 90%, rgba(56, 189, 248, 0.12), transparent 45%),
+    #090b14;
+  color: #f3f4f6;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+.serif,
+.display {
+  font-family: 'Plus Jakarta Sans', Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.btn {
+  background: linear-gradient(135deg, #6366f1, #7c3aed);
+  color: #ffffff;
+  padding: 0.52rem 0.95rem;
+  border-radius: 0.55rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.28);
+  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: 0 6px 22px rgba(124, 58, 237, 0.42);
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-emerald {
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ffffff;
+  padding: 0.52rem 0.95rem;
+  border-radius: 0.55rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.28);
+  transition: transform 0.12s ease, filter 0.15s ease, opacity 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-emerald:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-emerald:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-outline {
+  background: rgba(255, 255, 255, 0.05);
+  color: #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0.48rem 0.88rem;
+  border-radius: 0.55rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: background-color 0.15s, border-color 0.15s;
+  cursor: pointer;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.btn-outline:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #dc2626, #ef4444);
+  color: #ffffff;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.55rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.25);
+  transition: filter 0.15s, opacity 0.15s;
+  cursor: pointer;
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.btn-danger:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.field {
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(15, 18, 28, 0.85);
+  color: #f3f4f6;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.55rem;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field:focus {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
+}
+
+select.field option {
+  background: #141724;
+  color: #f3f4f6;
+}
+
+.card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(20, 23, 35, 0.88);
+  backdrop-filter: blur(12px);
+  border-radius: 0.85rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px rgba(0, 0, 0, 0.38);
+}
+
+/* Subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* True 3D Six-Faced Dice Cube */
+.dice-scene {
+  --dice-size: 48px;
+  --dice-half: 24px;
+  width: var(--dice-size);
+  height: var(--dice-size);
+  perspective: 520px;
+}
+
+@media (min-width: 640px) {
+  .dice-scene {
+    --dice-size: 58px;
+    --dice-half: 29px;
+  }
+}
+
+.dice-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.74s cubic-bezier(0.16, 0.92, 0.28, 1.04);
+  will-change: transform;
+}
+
+.dice-core {
+  position: absolute;
+  inset: 3px;
+  border-radius: 5px;
+  background: #cbd5e1;
+  transform: translateZ(0);
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  place-items: center;
+  padding: 8px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 62%, #d4dde8 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.22);
+  backface-visibility: hidden;
+}
+
+.dice-face-1 {
+  transform: rotateY(0deg) translateZ(var(--dice-half));
+}
+.dice-face-6 {
+  transform: rotateY(180deg) translateZ(var(--dice-half));
+}
+.dice-face-3 {
+  transform: rotateY(90deg) translateZ(var(--dice-half));
+}
+.dice-face-4 {
+  transform: rotateY(-90deg) translateZ(var(--dice-half));
+}
+.dice-face-5 {
+  transform: rotateX(90deg) translateZ(var(--dice-half));
+}
+.dice-face-2 {
+  transform: rotateX(-90deg) translateZ(var(--dice-half));
+}
+
+@keyframes dice-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-24px) scale(1.18);
+  }
+  72% {
+    transform: translateY(3px) scale(0.95);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dice-shadow-hop {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  30% {
+    transform: scale(0.55);
+    opacity: 0.18;
+  }
+  72% {
+    transform: scale(1.08);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.42;
+  }
+}
+
+.animate-dice-hop {
+  animation: dice-hop 0.74s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.animate-dice-shadow {
+  animation: dice-shadow-hop 0.74s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.jail-bars {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 6px,
+    rgba(255, 255, 255, 0.32) 6px,
+    rgba(255, 255, 255, 0.32) 8px
+  );
+}
