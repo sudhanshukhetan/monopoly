@@ -554,7 +554,7 @@ export default function App() {
   return (
     <main className="mx-auto flex min-h-screen max-w-[1720px] flex-col gap-2.5 p-2.5 lg:flex-row lg:items-start">
       {/* Left Rail: Room Header + Live Feed + Chat (Richup style) */}
-      <aside className="order-2 flex w-full flex-col gap-2.5 lg:order-1 lg:w-64 xl:w-72">
+      <aside className="animate-enter-left order-2 flex w-full flex-col gap-2.5 lg:order-1 lg:w-64 xl:w-72">
         <div className="card flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <span className="display bg-gradient-to-r from-white to-violet-300 bg-clip-text text-base font-extrabold text-transparent">
@@ -732,7 +732,7 @@ export default function App() {
       </section>
 
       {/* Right Rail: Players Roster, Game Over / Pending Trade, Deed Inspector */}
-      <aside className="order-3 flex w-full flex-col gap-2.5 lg:w-72 xl:w-80">
+      <aside className="animate-enter-right order-3 flex w-full flex-col gap-2.5 lg:w-72 xl:w-80">
         {err && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
             {err}

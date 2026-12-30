@@ -132,7 +132,7 @@ export function Lobby({
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+      <header className="animate-enter-up flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300">
             <Sparkles size={12} /> Online Tabletop Arena
@@ -153,7 +153,10 @@ export function Lobby({
 
       <div className="grid gap-5 md:grid-cols-2">
         {/* Left panel: Avatar + Mode / Room Roster */}
-        <section className="card space-y-5 p-5">
+        <section
+          className="animate-enter-up card space-y-5 p-5"
+          style={{ animationDelay: '70ms' }}
+        >
           {!code ? (
             <>
               <div>
@@ -377,7 +380,10 @@ export function Lobby({
         </section>
 
         {/* Right panel: House Rules & Presets */}
-        <section className="card space-y-4 p-5">
+        <section
+          className="animate-enter-up card space-y-4 p-5"
+          style={{ animationDelay: '140ms' }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
             <div className="flex items-center gap-2 text-white">
               <Settings2 size={16} className="text-violet-400" />

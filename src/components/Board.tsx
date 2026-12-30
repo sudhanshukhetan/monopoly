@@ -207,6 +207,7 @@ export default function Board({
   }, [s.phase, s.dice]);
 
   const isRolling = s.phase === 'ROLLING';
+  const showMatchIntro = s.log.length === 1 && s.turn === 0 && s.phase === 'ROLL';
 
   const landedHint =
     landedTile.group < 8
@@ -217,7 +218,7 @@ export default function Board({
 
   return (
     <div
-      className="grid aspect-square w-full max-w-[min(95vh,920px)] gap-[3px] rounded-2xl border border-white/20 bg-gradient-to-br from-indigo-950/90 via-[#121629] to-fuchsia-950/80 p-2 shadow-[0_28px_95px_rgba(0,0,0,0.82),0_0_50px_rgba(139,92,246,0.22)]"
+      className="animate-enter-board grid aspect-square w-full max-w-[min(95vh,920px)] gap-[3px] rounded-2xl border border-white/20 bg-gradient-to-br from-indigo-950/90 via-[#121629] to-fuchsia-950/80 p-2 shadow-[0_28px_95px_rgba(0,0,0,0.82),0_0_50px_rgba(139,92,246,0.22)]"
       style={{ gridTemplate: 'repeat(11,minmax(0,1fr))/repeat(11,minmax(0,1fr))' }}
     >
       {TILES.map((t, i) => {
@@ -394,7 +395,7 @@ export default function Board({
               </div>
 
               {here.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-0.5 pb-0.5">
+                <div className={`${showMatchIntro ? 'animate-enter-token ' : ''}flex flex-wrap items-center justify-center gap-0.5 pb-0.5`}>
                   {here.map((p) => {
                     const idx = s.players.indexOf(p);
                     return (
@@ -467,7 +468,12 @@ export default function Board({
         </div>
 
         {/* Center Crest, True 3D Dice & Action Dock */}
-        <div className="my-auto flex w-full max-w-md flex-col items-center gap-3 sm:gap-4">
+        <div className="animate-enter-up my-auto flex w-full max-w-md flex-col items-center gap-3 sm:gap-4">
+          {showMatchIntro && (
+            <div className="animate-enter-splash pointer-events-none rounded-full border border-emerald-400/45 bg-gradient-to-r from-emerald-500/25 via-indigo-500/25 to-fuchsia-500/25 px-3.5 py-1 text-[11px] font-bold tracking-wider text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.28)]">
+              Match Started — Roll to Begin!
+            </div>
+          )}
           <div className="flex flex-col items-center">
             <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-gradient-to-r from-violet-500/20 via-fuchsia-500/20 to-amber-500/20 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.22em] text-amber-200">
               <Crown size={10} className="text-amber-300" /> Global Property Arena
