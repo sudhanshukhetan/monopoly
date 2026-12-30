@@ -104,7 +104,7 @@ export function DeedPanel({
             ) : t.group === 8 ? (
               <div className="space-y-1 border-t border-white/10 pt-2 tabular">
                 <div className="flex justify-between">
-                  <span className="text-slate-400">1 / 2 / 3 / 4 Rails</span>
+                  <span className="text-slate-400">1 / 2 / 3 / 4 Airports</span>
                   <span className="font-semibold text-white">
                     ${25 * mult} / ${50 * mult} / ${100 * mult} / ${200 * mult}
                   </span>

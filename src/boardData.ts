@@ -36,6 +36,7 @@ export const TOKEN_LABELS: Record<TokenIconId, string> = {
 };
 
 export type FlagCode =
+  | 'br'
   | 'in'
   | 'pt'
   | 'cz'
@@ -54,9 +55,10 @@ export type FlagCode =
   | 'gb'
   | 'us';
 
-// name, price (0 = not ownable), group: 0-7 colour, 8 transit, 9 utility, flag
+// Richup-style world cities (Brazil, India, Italy, Germany, China, France, UK, USA) + 4 Airports
+// name, price (0 = not ownable), group: 0-7 colour, 8 airports, 9 utility, flag
 const raw =
-  'GO;Jaipur,60,0,in;Community;Indore,60,0,in;Income Tax;North Rail,200,8;Kochi,100,1,in;Chance;Surat,100,1,in;Pune,120,1,in;Jail;Lisbon,140,2,pt;Power Grid,150,9;Prague,140,2,cz;Vienna,160,2,at;East Rail,200,8;Seoul,180,3,kr;Community;Toronto,180,3,ca;Sydney,200,3,au;Free Parking;Berlin,220,4,de;Chance;Madrid,220,4,es;Rome,240,4,it;South Rail,200,8;Dubai,260,5,ae;Shanghai,260,5,cn;Water Works,150,9;Mumbai,280,5,in;Go To Jail;Paris,300,6,fr;Hong Kong,300,6,hk;Community;Singapore,320,6,sg;West Rail,200,8;Chance;London,350,7,gb;Luxury Tax;New York,400,7,us';
+  'GO;Salvador,60,0,br;Community;Rio,60,0,br;Income Tax;DEL Airport,200,8,in;Mumbai,100,1,in;Chance;Delhi,100,1,in;Bengaluru,120,1,in;Jail;Venice,140,2,it;Electric Co.,150,9;Milan,140,2,it;Rome,160,2,it;MUC Airport,200,8,de;Frankfurt,180,3,de;Community;Munich,180,3,de;Berlin,200,3,de;Free Parking;Shenzhen,220,4,cn;Chance;Beijing,220,4,cn;Shanghai,240,4,cn;CDG Airport,200,8,fr;Lyon,260,5,fr;Toulouse,260,5,fr;Water Works,150,9;Paris,280,5,fr;Go To Jail;Liverpool,300,6,gb;Manchester,300,6,gb;Community;London,320,6,gb;JFK Airport,200,8,us;Chance;San Francisco,350,7,us;Luxury Tax;New York,400,7,us';
 
 export interface Tile {
   name: string;

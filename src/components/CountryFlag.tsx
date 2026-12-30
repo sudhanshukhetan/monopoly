@@ -1,6 +1,7 @@
 import { FlagCode } from '../boardData';
 
 export const COUNTRY_NAMES: Record<FlagCode, string> = {
+  br: 'Brazil',
   in: 'India',
   pt: 'Portugal',
   cz: 'Czechia',
@@ -22,6 +23,15 @@ export const COUNTRY_NAMES: Record<FlagCode, string> = {
 
 function FlagArt({ code }: { code: FlagCode }) {
   switch (code) {
+    case 'br':
+      return (
+        <>
+          <rect width="24" height="18" fill="#009C3B" />
+          <polygon points="12,2.2 21.5,9 12,15.8 2.5,9" fill="#FFDF00" />
+          <circle cx="12" cy="9" r="3.6" fill="#002776" />
+          <path d="M8.6 8.6 Q12 7.4 15.4 9.5" fill="none" stroke="#FFFFFF" strokeWidth="0.9" />
+        </>
+      );
     case 'in':
       return (
         <>

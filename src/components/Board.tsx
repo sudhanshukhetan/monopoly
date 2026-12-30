@@ -9,10 +9,10 @@ import {
   Home,
   Lock,
   Palmtree,
+  Plane,
   Receipt,
   ShieldAlert,
   Timer,
-  TrainFront,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -137,7 +137,7 @@ function TileGlyph({ idx, name, group }: { idx: number; name: string; group: num
   if (idx === 10) return <Lock size={15} className="text-amber-300" />;
   if (idx === 20) return <Palmtree size={16} className="text-cyan-300" />;
   if (idx === 30) return <ShieldAlert size={16} className="text-rose-300" />;
-  if (group === 8) return <TrainFront size={14} className="text-sky-300" />;
+  if (group === 8) return <Plane size={14} className="text-sky-300" />;
   if (idx === 12) return <Zap size={14} className="text-amber-300" />;
   if (idx === 28) return <Droplets size={14} className="text-cyan-300" />;
   if (name === 'Chance') return <HelpCircle size={14} className="text-amber-300" />;
@@ -212,7 +212,7 @@ export default function Board({
     landedTile.group < 8
       ? `Rent $${rents(landedTile.price)[0] * mult} · Full Set $${rents(landedTile.price)[0] * 2 * mult} · House $${houseCost(landedTile.group)}`
       : landedTile.group === 8
-        ? `Rail rent $${25 * mult}–$${200 * mult}`
+        ? `Airport rent $${25 * mult}–$${200 * mult}`
         : `Utility ${4 * mult}× / ${10 * mult}× dice`;
 
   return (
@@ -354,7 +354,12 @@ export default function Board({
 
             <div className="relative flex min-w-0 flex-1 flex-col items-center justify-between p-0.5 text-center">
               <div className="flex flex-1 flex-col items-center justify-center gap-0.5 px-0.5">
-                {t.flag ? (
+                {t.group === 8 && t.flag ? (
+                  <div className="flex items-center gap-1">
+                    <Plane size={12} className="text-sky-300" />
+                    <CountryFlag code={t.flag} className="h-2.5 w-3.5 sm:h-3 sm:w-4" />
+                  </div>
+                ) : t.flag ? (
                   <CountryFlag code={t.flag} className="h-2.5 w-3.5 sm:h-3.5 sm:w-5" />
                 ) : (
                   <TileGlyph idx={i} name={t.name} group={t.group} />

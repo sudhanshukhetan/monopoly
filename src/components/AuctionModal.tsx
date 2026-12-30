@@ -74,7 +74,7 @@ export function AuctionModal({
                   {tile.group < 8
                     ? `Rent $${r[0]} · Set $${r[0] * 2} · Hotel $${r[5]}`
                     : tile.group === 8
-                      ? `Rail · Rent $${25 * mult}–$${200 * mult}`
+                      ? `Airport · Rent $${25 * mult}–$${200 * mult}`
                       : `Utility · ${4 * mult}× / ${10 * mult}× dice`}
                 </div>
               </div>
