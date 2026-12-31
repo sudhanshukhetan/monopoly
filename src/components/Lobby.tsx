@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { TOKENS, TOKEN_ICONS, TOKEN_LABELS, TokenIconId } from '../boardData';
 import { DEFAULT_RULES, Rules } from '../gameReducer';
-import { roomInviteUrl } from '../multiplayerService';
+import { parseRoomCode, roomInviteUrl } from '../multiplayerService';
 import { TokenBadge, TokenIcon } from './TokenIcon';
 
 export interface LobbySeat {
@@ -125,6 +125,7 @@ export function Lobby({
   onRemoveSeat,
   onStart,
   onLeave,
+  invitedCode,
 }: {
   name: string;
   setName: (v: string) => void;
@@ -158,13 +159,14 @@ export function Lobby({
   onRemoveSeat: (idx: number) => void;
   onStart: () => void;
   onLeave: () => void;
+  invitedCode?: string;
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [faqOpen, setFaqOpen] = useState(false);
-  const cleanInput = input.trim().toUpperCase();
-  const validCode = /^BIZ-[A-Z0-9]{3}$/.test(cleanInput);
-  const showFormatHint = cleanInput.length > 0 && !validCode;
+  const parsedCode = parseRoomCode(input);
+  const validCode = Boolean(parsedCode);
+  const showFormatHint = input.trim().length > 0 && !validCode;
   const canEditRules = !code || host;
 
   const copyText = (text: string, which: 'code' | 'link') => {
@@ -207,6 +209,20 @@ export function Lobby({
           )}
         </div>
       </header>
+
+      {!code && invitedCode && (
+        <div className="animate-enter-up card flex flex-wrap items-center justify-between gap-3 border-violet-400/45 bg-gradient-to-r from-violet-500/20 via-indigo-500/15 to-transparent px-4 py-3">
+          <div>
+            <div className="text-sm font-bold text-white">Invited to Room {invitedCode}</div>
+            <div className="text-xs text-slate-300">
+              Set your name &amp; token below, then click Join to enter the room.
+            </div>
+          </div>
+          <button type="button" className="btn py-1.5 text-xs" onClick={onJoinRoom}>
+            Join {invitedCode}
+          </button>
+        </div>
+      )}
 
       {!code && rejoin && (
         <div className="animate-enter-up card flex flex-wrap items-center justify-between gap-3 border-emerald-400/35 bg-gradient-to-r from-emerald-500/15 via-indigo-500/10 to-transparent px-4 py-3">
@@ -331,23 +347,33 @@ export function Lobby({
                 <button type="button" className="btn-emerald w-full" onClick={onCreateRoom}>
                   Create Private Room
                 </button>
-                <div className="flex gap-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (validCode) onJoinRoom();
+                  }}
+                  className="flex gap-2"
+                >
                   <input
                     className={`field flex-1 uppercase tracking-wider ${
                       showFormatHint ? 'border-amber-400/60' : ''
                     }`}
-                    placeholder="BIZ-4K9"
-                    maxLength={7}
+                    placeholder="BIZ-4K9 or paste link"
                     value={input}
-                    onChange={(e) => setInput(e.target.value.trim().toUpperCase())}
+                    onChange={(e) => setInput(e.target.value)}
                   />
-                  <button type="button" className="btn-outline" disabled={!validCode} onClick={onJoinRoom}>
-                    Join
+                  <button type="submit" className="btn-outline shrink-0" disabled={!validCode}>
+                    {validCode ? `Join ${parsedCode}` : 'Join'}
                   </button>
-                </div>
+                </form>
+                {validCode && input.trim().toUpperCase() !== parsedCode && (
+                  <p className="text-[11px] text-emerald-300">
+                    Detected room <b>{parsedCode}</b> — press Enter or click Join!
+                  </p>
+                )}
                 {showFormatHint && (
                   <p className="text-[11px] text-amber-300">
-                    Enter a 7-character code like <b>BIZ-4K9</b> (`BIZ-` + 3 letters/digits).
+                    Enter a code like <b>BIZ-4K9</b> (or <b>4K9</b>) or paste the invite URL.
                   </p>
                 )}
                 {err && (

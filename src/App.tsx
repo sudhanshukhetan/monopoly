@@ -43,6 +43,7 @@ import { botAction, botAuctionAction, botEvaluateTrade } from './aiBot';
 import {
   SyncAdapter,
   connect,
+  parseRoomCode,
   readRoomParam,
   roomCode,
   roomInviteUrl,
@@ -81,9 +82,18 @@ const SESS_KEY = 'biz_session_v2';
 const REJOIN_KEY = 'biz_rejoin_v1';
 const SPEED_KEY = 'biz_anim_speed';
 
+const isReloadNav = (() => {
+  try {
+    const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'reload';
+  } catch {
+    return false;
+  }
+})();
+
 function getTabId(): string {
   try {
-    let id = sessionStorage.getItem(ID_KEY);
+    let id = isReloadNav ? sessionStorage.getItem(ID_KEY) : null;
     if (!id) {
       id = Math.random().toString(36).slice(2, 10);
       sessionStorage.setItem(ID_KEY, id);
@@ -134,7 +144,7 @@ export default function App() {
     window.location.pathname !== '/' &&
     window.location.pathname !== '/index.html';
 
-  const init = useRef(loadJson<SavedSession>(SESS_KEY)).current;
+  const init = useRef(isReloadNav ? loadJson<SavedSession>(SESS_KEY) : null).current;
   const inviteCode = useRef(init ? '' : readRoomParam()).current;
 
   const [name, setName] = useState(init?.name ?? 'Player');
@@ -270,7 +280,7 @@ export default function App() {
 
   useEffect(() => {
     if (!code) return;
-    const n = connect(code);
+    const n = connect(code, host);
     net.current = n;
 
     n.on((m) => {
@@ -295,6 +305,7 @@ export default function App() {
       const { s: curS, seats: curSeats, rules: curRules, chat: curChat } = live.current;
 
       if (m.t === 'join') {
+        if (m.id === me) return;
         const jName = (typeof m.name === 'string' ? m.name.trim() : '') || 'Player';
         const idx = curSeats.findIndex((x) => x.id === m.id);
         if (idx >= 0) {
@@ -398,14 +409,27 @@ export default function App() {
     };
   }, [code, host]);
 
-  // Timeout check for missing / expired room codes
+  // Auto-retry join while connecting + timeout check for missing/offline rooms
   useEffect(() => {
     if (!code || host || synced || err) return;
-    const t = setTimeout(() => {
-      setErr('Room not found or host is offline. Double-check the code or make sure the host tab is open.');
-    }, 4500);
-    return () => clearTimeout(t);
-  }, [code, host, synced, err]);
+    const sendJoin = () => {
+      net.current?.send({
+        t: 'join',
+        id: me,
+        name: name.trim() || 'Player',
+        color: myColor,
+        icon: myIcon,
+      });
+    };
+    const retryId = setInterval(sendJoin, 1200);
+    const timeoutId = setTimeout(() => {
+      setErr('Room not found or host is offline. Check the code and ensure the host tab stays open.');
+    }, 8000);
+    return () => {
+      clearInterval(retryId);
+      clearTimeout(timeoutId);
+    };
+  }, [code, host, synced, err, name, myColor, myIcon]);
 
   useEffect(() => {
     if (code && host) {
@@ -691,12 +715,14 @@ export default function App() {
             setCode(roomCode());
           }}
           onJoinRoom={() => {
+            const targetCode = parseRoomCode(input);
+            if (!targetCode) return;
             clearRejoin();
             setErr('');
             setSynced(false);
             setSeats([]);
             setHost(false);
-            setCode(input.trim().toUpperCase());
+            setCode(targetCode);
           }}
           onRetryJoin={() => {
             setErr('');
@@ -714,6 +740,7 @@ export default function App() {
           onRemoveSeat={(idx) => setSeats(seats.filter((_, i) => i !== idx))}
           onStart={() => setS(newGame(seats, rules))}
           onLeave={requestLeave}
+          invitedCode={inviteCode}
         />
 
         {helpOpen && <HelpModal rules={rules} onClose={() => setHelpOpen(false)} />}
