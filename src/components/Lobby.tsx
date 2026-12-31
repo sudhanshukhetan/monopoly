@@ -1,5 +1,19 @@
 import { useState } from 'react';
-import { Check, Copy, Link2, Play, Settings2, Sparkles, Trash2, Users } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  HelpCircle,
+  Link2,
+  Play,
+  RotateCcw,
+  Settings2,
+  Sparkles,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
 import { TOKENS, TOKEN_ICONS, TOKEN_LABELS, TokenIconId } from '../boardData';
 import { DEFAULT_RULES, Rules } from '../gameReducer';
 import { roomInviteUrl } from '../multiplayerService';
@@ -13,6 +27,11 @@ export interface LobbySeat {
   icon: TokenIconId;
 }
 
+export interface RejoinSummary {
+  label: string;
+  sublabel: string;
+}
+
 const RULE_TOGGLES: {
   key: keyof Pick<Rules, 'auctions' | 'evenBuild' | 'doubleGo' | 'x2Rent' | 'noJailRent' | 'vacationCash'>;
   label: string;
@@ -21,7 +40,7 @@ const RULE_TOGGLES: {
   { key: 'auctions', label: 'Property Auctions', desc: 'Declining a property starts a live auction' },
   { key: 'evenBuild', label: 'Even Build Rule', desc: 'Must build & sell evenly across a color set' },
   { key: 'doubleGo', label: '2× Cash on GO', desc: 'Landing directly on GO pays $400 instead of $200' },
-  { key: 'x2Rent', label: '2× Global Rent', desc: 'Doubles all rents across properties, rails & utilities' },
+  { key: 'x2Rent', label: '2× Global Rent', desc: 'Doubles all rents across properties, airports & utilities' },
   { key: 'noJailRent', label: 'No Rent in Jail', desc: 'Jailed players collect $0 rent from opponents' },
   { key: 'vacationCash', label: 'Vacation Cash', desc: 'Taxes & fines pool onto Free Parking' },
 ];
@@ -54,6 +73,25 @@ const PRESETS: { label: string; rules: Rules }[] = [
   },
 ];
 
+const FAQS = [
+  {
+    q: 'How do I build houses and a hotel?',
+    a: 'Buy all cities in a country color set without mortgages. On your turn, click any owned city in that country (or in your Portfolio) and press Build to add 1–4 houses and then a Hotel.',
+  },
+  {
+    q: 'How do multiplayer room codes work?',
+    a: 'Click Create Private Room to get a BIZ-XXX code and invite link. In local browser mode, join from another tab in the same browser while keeping the host tab open. For cross-device rooms, configure VITE_WS_URL.',
+  },
+  {
+    q: 'What happens if I decline to buy a property?',
+    a: 'When Property Auctions are enabled, passing opens a live timed auction where all active players and AI bots can outbid each other starting at $10.',
+  },
+  {
+    q: 'Can I trade properties or rejoin after leaving?',
+    a: 'Yes — click Trade on any opponent card to exchange cash, unbuilt deeds, and Jail Free cards. Leaving an active match saves a Rejoin card here so you can jump back in.',
+  },
+];
+
 export function Lobby({
   name,
   setName,
@@ -75,6 +113,10 @@ export function Lobby({
   me,
   synced,
   err,
+  rejoin,
+  onRejoin,
+  onDismissRejoin,
+  onHelp,
   onSolo,
   onCreateRoom,
   onJoinRoom,
@@ -104,6 +146,10 @@ export function Lobby({
   me: string;
   synced: boolean;
   err: string;
+  rejoin: RejoinSummary | null;
+  onRejoin: () => void;
+  onDismissRejoin: () => void;
+  onHelp: () => void;
   onSolo: () => void;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
@@ -115,8 +161,10 @@ export function Lobby({
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
   const cleanInput = input.trim().toUpperCase();
   const validCode = /^BIZ-[A-Z0-9]{3}$/.test(cleanInput);
+  const showFormatHint = cleanInput.length > 0 && !validCode;
   const canEditRules = !code || host;
 
   const copyText = (text: string, which: 'code' | 'link') => {
@@ -144,12 +192,46 @@ export function Lobby({
             Classic Monopoly &amp; Business board game online — 3D dice, live auctions, trades &amp; private rooms.
           </p>
         </div>
-        {code && (
-          <button type="button" className="btn-outline text-xs" onClick={onLeave}>
-            Leave room
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-outline inline-flex items-center gap-1.5 text-xs"
+            onClick={onHelp}
+          >
+            <HelpCircle size={14} /> Rules &amp; Help
           </button>
-        )}
+          {code && (
+            <button type="button" className="btn-outline text-xs" onClick={onLeave}>
+              Leave room
+            </button>
+          )}
+        </div>
       </header>
+
+      {!code && rejoin && (
+        <div className="animate-enter-up card flex flex-wrap items-center justify-between gap-3 border-emerald-400/35 bg-gradient-to-r from-emerald-500/15 via-indigo-500/10 to-transparent px-4 py-3">
+          <div className="flex items-center gap-3">
+            <RotateCcw size={18} className="text-emerald-400" />
+            <div>
+              <div className="text-sm font-bold text-white">{rejoin.label}</div>
+              <div className="text-xs text-slate-300">{rejoin.sublabel}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-emerald py-1.5 text-xs" onClick={onRejoin}>
+              Rejoin Match
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss saved match"
+              className="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              onClick={onDismissRejoin}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-5 md:grid-cols-2">
         {/* Left panel: Avatar + Mode / Room Roster */}
@@ -161,7 +243,7 @@ export function Lobby({
             <>
               <div>
                 <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Your Appearance & Name
+                  Your Appearance &amp; Name
                 </label>
                 <div className="flex items-center gap-3">
                   <TokenBadge color={myColor} icon={myIcon} size={42} active />
@@ -242,7 +324,7 @@ export function Lobby({
                 </button>
               </div>
 
-              <div className="space-y-2.5 border-t border-white/10 pt-4">
+              <div className="space-y-2 border-t border-white/10 pt-4">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Multiplayer Private Room
                 </div>
@@ -251,8 +333,11 @@ export function Lobby({
                 </button>
                 <div className="flex gap-2">
                   <input
-                    className="field flex-1 uppercase tracking-wider"
+                    className={`field flex-1 uppercase tracking-wider ${
+                      showFormatHint ? 'border-amber-400/60' : ''
+                    }`}
                     placeholder="BIZ-4K9"
+                    maxLength={7}
                     value={input}
                     onChange={(e) => setInput(e.target.value.trim().toUpperCase())}
                   />
@@ -260,6 +345,11 @@ export function Lobby({
                     Join
                   </button>
                 </div>
+                {showFormatHint && (
+                  <p className="text-[11px] text-amber-300">
+                    Enter a 7-character code like <b>BIZ-4K9</b> (`BIZ-` + 3 letters/digits).
+                  </p>
+                )}
                 {err && (
                   <p className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
                     {err}
@@ -294,9 +384,14 @@ export function Lobby({
               </div>
 
               {err && (
-                <p className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
-                  {err}
-                </p>
+                <div className="space-y-2 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2.5 text-xs text-rose-200">
+                  <p>{err}</p>
+                  {!host && (
+                    <button type="button" className="btn-outline py-1 text-xs" onClick={onRetryJoin}>
+                      Retry join
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="space-y-2.5 border-t border-white/10 pt-3">
@@ -317,12 +412,12 @@ export function Lobby({
                         <TokenBadge color={seat.color} icon={seat.icon} size={26} />
                         <span className="font-semibold text-white">{seat.name}</span>
                         {seat.id === me && (
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
                             YOU
                           </span>
                         )}
                         {seat.bot && (
-                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
                             BOT
                           </span>
                         )}
@@ -362,18 +457,20 @@ export function Lobby({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-2 border-t border-white/10 pt-3 text-xs text-slate-400">
-                  {synced ? (
-                    <p>Connected — waiting for the host to launch the match.</p>
-                  ) : (
-                    <>
-                      <p>Connecting to room… Verify the room code or retry below.</p>
-                      <button type="button" className="btn-outline" onClick={onRetryJoin}>
-                        Retry join
-                      </button>
-                    </>
-                  )}
-                </div>
+                !err && (
+                  <div className="space-y-2 border-t border-white/10 pt-3 text-xs text-slate-400">
+                    {synced ? (
+                      <p>Connected — waiting for the host to launch the match.</p>
+                    ) : (
+                      <>
+                        <p>Connecting to room… Make sure the host tab is open.</p>
+                        <button type="button" className="btn-outline" onClick={onRetryJoin}>
+                          Retry join
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
               )}
             </>
           )}
@@ -464,6 +561,34 @@ export function Lobby({
           </div>
         </section>
       </div>
+
+      {/* Rules & FAQ Section (SEO + Player Reference) */}
+      <section className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setFaqOpen((v) => !v)}
+          className="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-white/[0.03]"
+        >
+          <div>
+            <h2 className="display text-base font-bold text-white">Monopoly &amp; Business Rules &amp; FAQ</h2>
+            <p className="text-xs text-slate-400">
+              Learn how country sets, houses/hotels, 4 airports, auctions, trades, and room codes work.
+            </p>
+          </div>
+          {faqOpen ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+        </button>
+
+        {faqOpen && (
+          <div className="grid gap-3 border-t border-white/10 p-5 sm:grid-cols-2">
+            {FAQS.map((item) => (
+              <div key={item.q} className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+                <h3 className="text-xs font-bold text-violet-300">{item.q}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.a}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

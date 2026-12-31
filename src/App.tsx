@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Check,
   Copy,
+  Gauge,
+  HelpCircle,
   Link2,
   LogOut,
   MessageSquare,
+  Pause,
+  Play,
+  RotateCcw,
   ScrollText,
   Send,
   Trophy,
   Volume2,
   VolumeX,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import Board from './components/Board';
 import { AuctionModal } from './components/AuctionModal';
+import { CountryFlag } from './components/CountryFlag';
 import { DeedPanel } from './components/DeedPanel';
-import { Lobby, LobbySeat } from './components/Lobby';
+import { HelpModal } from './components/HelpModal';
+import { Lobby, LobbySeat, RejoinSummary } from './components/Lobby';
 import { TokenBadge } from './components/TokenIcon';
 import { TradeModal } from './components/TradeModal';
 import { COLORS, TILES, TOKENS, TOKEN_ICONS, TokenIconId } from './boardData';
@@ -39,6 +49,8 @@ import {
 } from './multiplayerService';
 import { sound } from './soundService';
 
+type AnimSpeed = 'normal' | 'fast' | 'skip';
+
 interface ChatMsg {
   id: string;
   name: string;
@@ -60,8 +72,14 @@ interface SavedSession {
   chat: ChatMsg[];
 }
 
+interface SavedRejoin extends SavedSession {
+  leftAt: number;
+}
+
 const ID_KEY = 'biz_player_id';
 const SESS_KEY = 'biz_session_v2';
+const REJOIN_KEY = 'biz_rejoin_v1';
+const SPEED_KEY = 'biz_anim_speed';
 
 function getTabId(): string {
   try {
@@ -76,12 +94,21 @@ function getTabId(): string {
   }
 }
 
-function loadSession(): SavedSession | null {
+function loadJson<T>(key: string): T | null {
   try {
-    const raw = sessionStorage.getItem(SESS_KEY);
-    return raw ? (JSON.parse(raw) as SavedSession) : null;
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
+  }
+}
+
+function loadSpeed(): AnimSpeed {
+  try {
+    const v = localStorage.getItem(SPEED_KEY);
+    return v === 'fast' || v === 'skip' ? v : 'normal';
+  } catch {
+    return 'normal';
   }
 }
 
@@ -102,7 +129,12 @@ function pickIcon(preferred: TokenIconId, seats: LobbySeat[]): TokenIconId {
 }
 
 export default function App() {
-  const init = useRef(loadSession()).current;
+  const isBadRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname !== '/' &&
+    window.location.pathname !== '/index.html';
+
+  const init = useRef(loadJson<SavedSession>(SESS_KEY)).current;
   const inviteCode = useRef(init ? '' : readRoomParam()).current;
 
   const [name, setName] = useState(init?.name ?? 'Player');
@@ -118,29 +150,68 @@ export default function App() {
   const [seats, setSeats] = useState<LobbySeat[]>(init?.seats ?? []);
   const [s, setS] = useState<State | null>(init?.s ?? null);
   const [chat, setChat] = useState<ChatMsg[]>(init?.chat ?? []);
+  const [rejoinData, setRejoinData] = useState<SavedRejoin | null>(() => loadJson<SavedRejoin>(REJOIN_KEY));
 
   const [sel, setSel] = useState(0);
   const [synced, setSynced] = useState(Boolean(init?.host || init?.s));
   const [err, setErr] = useState('');
   const [muted, setMuted] = useState(sound.isMuted());
+  const [animSpeed, setAnimSpeed] = useState<AnimSpeed>(loadSpeed);
   const [now, setNow] = useState(Date.now());
   const [chatInput, setChatInput] = useState('');
   const [tradeTarget, setTradeTarget] = useState<number | undefined>(undefined);
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [boardZoom, setBoardZoom] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const net = useRef<SyncAdapter | undefined>(undefined);
   const live = useRef({ s, seats, rules, chat });
   live.current = { s, seats, rules, chat };
+  const boardWrapRef = useRef<HTMLDivElement | null>(null);
 
   const apply = (a: Action) => setS((x) => (x ? reducer(x, a) : null));
   const myIdx = seats.findIndex((seat) => seat.id === me);
 
-  const leave = () => {
+  const clearRejoin = () => {
+    setRejoinData(null);
+    try {
+      sessionStorage.removeItem(REJOIN_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const performLeave = (saveForRejoin: boolean) => {
+    if (saveForRejoin && (s || code)) {
+      const snap: SavedRejoin = {
+        name,
+        myColor,
+        myIcon,
+        code,
+        host,
+        hard,
+        rules,
+        seats: host || !code ? seats : [],
+        s: host || !code ? s : null,
+        chat: host || !code ? chat : [],
+        leftAt: Date.now(),
+      };
+      setRejoinData(snap);
+      try {
+        sessionStorage.setItem(REJOIN_KEY, JSON.stringify(snap));
+      } catch {
+        // ignore storage errors
+      }
+    } else if (s?.phase === 'OVER') {
+      clearRejoin();
+    }
+
     if (code && net.current) {
-      if (host) net.current.send({ t: 'closed' });
-      else if (!s) net.current.send({ t: 'leave', id: me });
+      if (host && !s) net.current.send({ t: 'closed' });
+      else if (!host && !s) net.current.send({ t: 'leave', id: me });
     }
     try {
       sessionStorage.removeItem(SESS_KEY);
@@ -152,6 +223,7 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
+    setConfirmLeave(false);
     setCode('');
     setSeats([]);
     setS(null);
@@ -160,6 +232,16 @@ export default function App() {
     setSynced(false);
     setErr('');
     setTradeOpen(false);
+    setBoardZoom(false);
+  };
+
+  const requestLeave = () => {
+    const needsConfirm = (s !== null && s.phase !== 'OVER') || (Boolean(code) && seats.length >= 2);
+    if (needsConfirm) {
+      setConfirmLeave(true);
+    } else {
+      performLeave(false);
+    }
   };
 
   useEffect(() => {
@@ -291,7 +373,8 @@ export default function App() {
           a.type !== 'START_MOVE' &&
           a.type !== 'STEP' &&
           a.type !== 'AUCTION_END' &&
-          a.type !== 'TIMEOUT'
+          a.type !== 'TIMEOUT' &&
+          a.type !== 'PAUSE_TOGGLE'
         ) {
           allowed = curSeats[curS.turn]?.id === m.id;
         }
@@ -315,22 +398,35 @@ export default function App() {
     };
   }, [code, host]);
 
+  // Timeout check for missing / expired room codes
+  useEffect(() => {
+    if (!code || host || synced || err) return;
+    const t = setTimeout(() => {
+      setErr('Room not found or host is offline. Double-check the code or make sure the host tab is open.');
+    }, 4500);
+    return () => clearTimeout(t);
+  }, [code, host, synced, err]);
+
   useEffect(() => {
     if (code && host) {
       net.current?.send({ t: 'sync', s, seats, rules, chat });
     }
   }, [code, host, s, seats, rules, chat]);
 
+  const rollDelay = animSpeed === 'skip' ? 60 : animSpeed === 'fast' ? 320 : 780;
+  const stepDelay = animSpeed === 'skip' ? 16 : animSpeed === 'fast' ? 60 : 150;
+  const botDelay = animSpeed === 'skip' ? 180 : animSpeed === 'fast' ? 340 : 750;
+
   useEffect(() => {
-    if (!host || !s || s.phase === 'OVER') return;
+    if (!host || !s || s.phase === 'OVER' || s.paused) return;
 
     if (s.phase === 'ROLLING') {
-      const t = setTimeout(() => apply({ type: 'START_MOVE' }), 780);
+      const t = setTimeout(() => apply({ type: 'START_MOVE' }), rollDelay);
       return () => clearTimeout(t);
     }
 
     if (s.phase === 'MOVING') {
-      const t = setTimeout(() => apply({ type: 'STEP' }), 150);
+      const t = setTimeout(() => apply({ type: 'STEP' }), stepDelay);
       return () => clearTimeout(t);
     }
 
@@ -343,7 +439,7 @@ export default function App() {
         const t = setTimeout(() => {
           const actBot = botAuctionAction(s, botIdx, hard);
           if (actBot) apply(actBot);
-        }, 650);
+        }, Math.min(650, botDelay));
         return () => clearTimeout(t);
       }
       return;
@@ -353,18 +449,18 @@ export default function App() {
       const t = setTimeout(() => {
         const accept = botEvaluateTrade(s, s.trade!, hard);
         apply({ type: accept ? 'TRADE_ACCEPT' : 'TRADE_DECLINE' });
-      }, 800);
+      }, botDelay);
       return () => clearTimeout(t);
     }
 
     if (s.players[s.turn].bot && !s.trade) {
-      const t = setTimeout(() => apply(botAction(s, hard)), 750);
+      const t = setTimeout(() => apply(botAction(s, hard)), botDelay);
       return () => clearTimeout(t);
     }
-  }, [s, host, hard]);
+  }, [s, host, hard, rollDelay, stepDelay, botDelay]);
 
   useEffect(() => {
-    if (!s || s.phase === 'OVER') return;
+    if (!s || s.phase === 'OVER' || s.paused) return;
     const hasAuction = s.phase === 'AUCTION' && Boolean(s.auction);
     const hasTurnClock = s.turnEndsAt > 0 && !s.trade;
     if (!hasAuction && !hasTurnClock) return;
@@ -381,6 +477,18 @@ export default function App() {
     }, 250);
     return () => clearInterval(id);
   }, [s, host]);
+
+  // Auto-pan zoomed mobile board toward active player's quadrant
+  useEffect(() => {
+    if (!boardZoom || !s || !boardWrapRef.current) return;
+    const el = boardWrapRef.current;
+    const pos = s.players[s.turn]?.pos ?? 0;
+    const col = pos <= 10 ? 10 - pos : pos <= 20 ? 0 : pos <= 30 ? pos - 20 : 10;
+    const row = pos <= 10 ? 10 : pos <= 20 ? 20 - pos : pos <= 30 ? 0 : pos - 30;
+    const targetLeft = Math.max(0, (col / 10) * (el.scrollWidth - el.clientWidth));
+    const targetTop = Math.max(0, (row / 10) * (el.scrollHeight - el.clientHeight));
+    el.scrollTo({ left: targetLeft, top: targetTop, behavior: 'smooth' });
+  }, [boardZoom, s?.turn, s?.players[s?.turn ?? 0]?.pos]);
 
   const prevS = useRef<State | null>(null);
   useEffect(() => {
@@ -424,7 +532,18 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || !s || tradeOpen || s.phase === 'AUCTION' || s.phase === 'OVER') return;
+      if (
+        e.code !== 'Space' ||
+        !s ||
+        s.paused ||
+        tradeOpen ||
+        helpOpen ||
+        confirmLeave ||
+        s.phase === 'AUCTION' ||
+        s.phase === 'OVER'
+      ) {
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
       if (seats[s.turn]?.id !== me) return;
@@ -438,7 +557,34 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [s, seats, tradeOpen, host]);
+  }, [s, seats, tradeOpen, helpOpen, confirmLeave, host]);
+
+  const cycleSpeed = () => {
+    const next: AnimSpeed = animSpeed === 'normal' ? 'fast' : animSpeed === 'fast' ? 'skip' : 'normal';
+    setAnimSpeed(next);
+    try {
+      localStorage.setItem(SPEED_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const skipMove = () => {
+    if (!host) return;
+    setS((cur) => {
+      if (!cur || cur.phase !== 'MOVING') return cur;
+      let next = cur;
+      while (next.phase === 'MOVING') next = reducer(next, { type: 'STEP' });
+      return next;
+    });
+  };
+
+  const handleRematch = () => {
+    if (!host) return;
+    clearRejoin();
+    setS(newGame(seats, rules));
+    setSel(0);
+  };
 
   const cleanName = name.trim() || 'Player';
   const selfSeat: LobbySeat = { name: cleanName, bot: false, id: me, color: myColor, icon: myIcon };
@@ -456,73 +602,161 @@ export default function App() {
     ];
   };
 
+  const rejoinSummary: RejoinSummary | null = rejoinData
+    ? {
+        label: rejoinData.code ? `Rejoin Room ${rejoinData.code}` : 'Resume Previous Solo Match',
+        sublabel: rejoinData.s
+          ? `${rejoinData.s.players[rejoinData.s.turn]?.name ?? 'Player'}’s turn · ${rejoinData.s.players.length} players`
+          : `Lobby (${rejoinData.seats.length} seated)`,
+      }
+    : null;
+
+  const handleRejoin = () => {
+    if (!rejoinData) return;
+    setErr('');
+    setName(rejoinData.name);
+    setMyColor(rejoinData.myColor);
+    setMyIcon(rejoinData.myIcon);
+    setHard(rejoinData.hard);
+    setRules(rejoinData.rules);
+    setHost(rejoinData.host);
+    setSeats(rejoinData.seats);
+    setS(rejoinData.s);
+    setChat(rejoinData.chat);
+    setSynced(Boolean(rejoinData.host || rejoinData.s));
+    setCode(rejoinData.code);
+    clearRejoin();
+  };
+
+  if (isBadRoute) {
+    return (
+      <main className="grid min-h-screen place-items-center p-6">
+        <div className="card max-w-md space-y-3 p-8 text-center">
+          <div className="display bg-gradient-to-r from-sky-200 via-white to-fuchsia-300 bg-clip-text text-6xl font-black text-transparent">
+            404
+          </div>
+          <h1 className="text-lg font-bold text-white">Wrong Tile — Page Not Found</h1>
+          <p className="text-xs text-slate-400">
+            This route does not exist on the Monopoly board. Head back to the lobby to play.
+          </p>
+          <a href="/" className="btn inline-block">
+            Back to Monopoly
+          </a>
+        </div>
+      </main>
+    );
+  }
+
   if (!s) {
     return (
-      <Lobby
-        name={name}
-        setName={setName}
-        myColor={myColor}
-        setMyColor={setMyColor}
-        myIcon={myIcon}
-        setMyIcon={setMyIcon}
-        bots={bots}
-        setBots={setBots}
-        hard={hard}
-        setHard={setHard}
-        rules={rules}
-        setRules={setRules}
-        input={input}
-        setInput={setInput}
-        code={code}
-        host={host}
-        seats={seats}
-        me={me}
-        synced={synced}
-        err={err}
-        onSolo={() => {
-          let list: LobbySeat[] = [selfSeat];
-          for (let i = 0; i < bots; i++) list = addBotToSeats(list);
-          setSeats(list);
-          setS(newGame(list, rules));
-        }}
-        onCreateRoom={() => {
-          setErr('');
-          setSynced(true);
-          setSeats([selfSeat]);
-          setHost(true);
-          setCode(roomCode());
-        }}
-        onJoinRoom={() => {
-          setErr('');
-          setSynced(false);
-          setSeats([]);
-          setHost(false);
-          setCode(input.trim().toUpperCase());
-        }}
-        onRetryJoin={() => {
-          setErr('');
-          net.current?.send({
-            t: 'join',
-            id: me,
-            name: cleanName,
-            color: myColor,
-            icon: myIcon,
-          });
-        }}
-        onAddBot={() => {
-          if (seats.length < 6) setSeats(addBotToSeats(seats));
-        }}
-        onRemoveSeat={(idx) => setSeats(seats.filter((_, i) => i !== idx))}
-        onStart={() => setS(newGame(seats, rules))}
-        onLeave={leave}
-      />
+      <>
+        <Lobby
+          name={name}
+          setName={setName}
+          myColor={myColor}
+          setMyColor={setMyColor}
+          myIcon={myIcon}
+          setMyIcon={setMyIcon}
+          bots={bots}
+          setBots={setBots}
+          hard={hard}
+          setHard={setHard}
+          rules={rules}
+          setRules={setRules}
+          input={input}
+          setInput={setInput}
+          code={code}
+          host={host}
+          seats={seats}
+          me={me}
+          synced={synced}
+          err={err}
+          rejoin={rejoinSummary}
+          onRejoin={handleRejoin}
+          onDismissRejoin={clearRejoin}
+          onHelp={() => setHelpOpen(true)}
+          onSolo={() => {
+            clearRejoin();
+            let list: LobbySeat[] = [selfSeat];
+            for (let i = 0; i < bots; i++) list = addBotToSeats(list);
+            setSeats(list);
+            setS(newGame(list, rules));
+          }}
+          onCreateRoom={() => {
+            clearRejoin();
+            setErr('');
+            setSynced(true);
+            setSeats([selfSeat]);
+            setHost(true);
+            setCode(roomCode());
+          }}
+          onJoinRoom={() => {
+            clearRejoin();
+            setErr('');
+            setSynced(false);
+            setSeats([]);
+            setHost(false);
+            setCode(input.trim().toUpperCase());
+          }}
+          onRetryJoin={() => {
+            setErr('');
+            net.current?.send({
+              t: 'join',
+              id: me,
+              name: cleanName,
+              color: myColor,
+              icon: myIcon,
+            });
+          }}
+          onAddBot={() => {
+            if (seats.length < 6) setSeats(addBotToSeats(seats));
+          }}
+          onRemoveSeat={(idx) => setSeats(seats.filter((_, i) => i !== idx))}
+          onStart={() => setS(newGame(seats, rules))}
+          onLeave={requestLeave}
+        />
+
+        {helpOpen && <HelpModal rules={rules} onClose={() => setHelpOpen(false)} />}
+
+        {confirmLeave && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+            <div className="card w-full max-w-sm space-y-3 border-white/15 p-5">
+              <div className="flex items-center gap-2 text-amber-300">
+                <AlertTriangle size={18} />
+                <h3 className="display text-base font-bold text-white">Leave Room?</h3>
+              </div>
+              <p className="text-xs text-slate-300">
+                {host
+                  ? 'Leaving the lobby will close this room for joined players.'
+                  : 'Leave this room and return to the lobby?'}
+              </p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" className="btn-outline text-xs" onClick={() => setConfirmLeave(false)}>
+                  Stay
+                </button>
+                <button type="button" className="btn-danger text-xs" onClick={() => performLeave(false)}>
+                  Leave Room
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
     );
   }
 
   const p = s.players[s.turn];
   const mine = seats[s.turn]?.id === me;
   const winner = s.phase === 'OVER' ? s.players.find((x) => !x.out) : undefined;
-  const turnSecs = s.turnEndsAt > 0 ? Math.max(0, Math.ceil((s.turnEndsAt - now) / 1000)) : 0;
+  const turnSecs =
+    s.paused && s.pauseRem > 0
+      ? Math.ceil(s.pauseRem / 1000)
+      : s.turnEndsAt > 0
+        ? Math.max(0, Math.ceil((s.turnEndsAt - now) / 1000))
+        : 0;
+
+  const curTile = TILES[p.pos];
+  const curTileDeed = s.own[p.pos];
 
   const sendChat = () => {
     const text = chatInput.trim();
@@ -544,6 +778,7 @@ export default function App() {
   };
 
   const canProposeTrade =
+    !s.paused &&
     myIdx >= 0 &&
     !s.players[myIdx]?.out &&
     s.phase !== 'ROLLING' &&
@@ -551,11 +786,13 @@ export default function App() {
     s.phase !== 'AUCTION' &&
     s.phase !== 'OVER';
 
+  const speedLabel = animSpeed === 'normal' ? '1×' : animSpeed === 'fast' ? '2×' : 'Skip';
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-[1720px] flex-col gap-2.5 p-2.5 lg:flex-row lg:items-start">
-      {/* Left Rail: Room Header + Live Feed + Chat (Richup style) */}
+    <main className="mx-auto flex min-h-screen max-w-[1720px] flex-col gap-2.5 p-2.5 pb-20 sm:pb-2.5 lg:flex-row lg:items-start">
+      {/* Left Rail: Room Header + Activity Feed + (Multiplayer-only) Room Chat */}
       <aside className="animate-enter-left order-2 flex w-full flex-col gap-2.5 lg:order-1 lg:w-64 xl:w-72">
-        <div className="card flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+        <div className="card flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <span className="display bg-gradient-to-r from-white to-violet-300 bg-clip-text text-base font-extrabold text-transparent">
               Monopoly
@@ -577,7 +814,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             {code && (
               <button
                 type="button"
@@ -594,6 +831,38 @@ export default function App() {
             )}
             <button
               type="button"
+              title="Animation speed (1× / 2× / Skip)"
+              className="tabular inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-white/10"
+              onClick={cycleSpeed}
+            >
+              <Gauge size={12} className="text-violet-300" /> {speedLabel}
+            </button>
+            {host && s.phase !== 'OVER' && (
+              <button
+                type="button"
+                title={s.paused ? 'Resume match' : 'Pause match'}
+                aria-label={s.paused ? 'Resume match' : 'Pause match'}
+                className={`rounded-md border p-1.5 transition-colors ${
+                  s.paused
+                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+                onClick={() => apply({ type: 'PAUSE_TOGGLE' })}
+              >
+                {s.paused ? <Play size={13} /> : <Pause size={13} />}
+              </button>
+            )}
+            <button
+              type="button"
+              title="Rules & Help"
+              aria-label="Rules and help"
+              className="rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+              onClick={() => setHelpOpen(true)}
+            >
+              <HelpCircle size={13} />
+            </button>
+            <button
+              type="button"
               aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
               className="rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
               onClick={() => setMuted(sound.toggleMute())}
@@ -603,8 +872,9 @@ export default function App() {
             <button
               type="button"
               title="Leave match"
+              aria-label="Leave match"
               className="rounded-md border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:border-rose-400/40 hover:bg-rose-500/15 hover:text-rose-300"
-              onClick={leave}
+              onClick={requestLeave}
             >
               <LogOut size={13} />
             </button>
@@ -616,7 +886,7 @@ export default function App() {
           <div className="flex items-center gap-1.5 border-b border-white/10 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-slate-400">
             <ScrollText size={13} className="text-violet-400" /> Activity Feed
           </div>
-          <ul className="max-h-52 space-y-1.5 overflow-y-auto p-3 text-xs">
+          <ul className="max-h-56 space-y-1.5 overflow-y-auto p-3 text-xs lg:max-h-72">
             {s.log.map((l, i) => (
               <li
                 key={i}
@@ -632,101 +902,200 @@ export default function App() {
           </ul>
         </div>
 
-        {/* Live Room Chat */}
-        <div className="card flex flex-col overflow-hidden">
-          <div className="flex items-center gap-1.5 border-b border-white/10 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-            <MessageSquare size={13} className="text-emerald-400" /> Room Chat
+        {/* Live Room Chat — only shown in multiplayer rooms */}
+        {code && (
+          <div className="card flex flex-col overflow-hidden">
+            <div className="flex items-center gap-1.5 border-b border-white/10 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+              <MessageSquare size={13} className="text-emerald-400" /> Room Chat
+            </div>
+            <div className="max-h-44 min-h-[110px] space-y-1.5 overflow-y-auto p-3 text-xs">
+              {chat.length === 0 ? (
+                <p className="italic text-slate-500">Say hello to the table…</p>
+              ) : (
+                chat.map((c) => (
+                  <div key={c.id} className="leading-snug">
+                    <b style={{ color: c.color }}>{c.name}:</b>{' '}
+                    <span className="text-slate-200">{c.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendChat();
+              }}
+              className="flex gap-1.5 border-t border-white/10 p-2"
+            >
+              <input
+                className="field flex-1 py-1.5 text-xs"
+                placeholder="Send a message…"
+                maxLength={200}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+              />
+              <button type="submit" className="btn px-2.5 py-1.5" disabled={!chatInput.trim()}>
+                <Send size={13} />
+              </button>
+            </form>
           </div>
-          <div className="max-h-44 min-h-[110px] space-y-1.5 overflow-y-auto p-3 text-xs">
-            {chat.length === 0 ? (
-              <p className="italic text-slate-500">Say hello to the table…</p>
-            ) : (
-              chat.map((c) => (
-                <div key={c.id} className="leading-snug">
-                  <b style={{ color: c.color }}>{c.name}:</b>{' '}
-                  <span className="text-slate-200">{c.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendChat();
-            }}
-            className="flex gap-1.5 border-t border-white/10 p-2"
-          >
-            <input
-              className="field flex-1 py-1.5 text-xs"
-              placeholder="Send a message…"
-              maxLength={200}
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-            />
-            <button type="submit" className="btn px-2.5 py-1.5" disabled={!chatInput.trim()}>
-              <Send size={13} />
-            </button>
-          </form>
-        </div>
+        )}
       </aside>
 
-      {/* Center: 40-Tile Board with Embedded Richup Center Controls */}
-      <section className="order-1 flex w-full flex-1 flex-col items-center gap-2.5 lg:order-2">
-        <Board s={s} sel={sel} mine={mine} turnSecs={turnSecs} pick={setSel} act={act} />
+      {/* Center: Mobile Zoom Bar + 40-Tile Board + Sticky Mobile Action Dock */}
+      <section className="order-1 flex w-full flex-1 flex-col items-center gap-2 lg:order-2">
+        {/* Mobile Board Controls + Active Tile Strip */}
+        <div className="card flex w-full items-center justify-between gap-2 px-3 py-2 text-xs sm:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            {curTile.flag && <CountryFlag code={curTile.flag} className="h-3.5 w-5" />}
+            <div className="min-w-0">
+              <div className="truncate font-bold text-white">
+                {p.name}: {curTile.name}
+              </div>
+              <div className="truncate text-[10px] text-slate-400">
+                {curTile.price > 0
+                  ? curTileDeed
+                    ? `Owned by ${s.players[curTileDeed.o].name}`
+                    : `Unowned · $${curTile.price}`
+                  : p.jail > 0
+                    ? 'Locked in Jail'
+                    : s.lastEvent}
+              </div>
+            </div>
+          </div>
 
-        {/* Mobile-only quick action bar below board (<640px) */}
-        <div className="card flex w-full flex-wrap items-center justify-center gap-2 p-2.5 sm:hidden">
-          {s.phase === 'ROLL' && mine && (
-            <>
-              <button type="button" className="btn flex-1" onClick={() => act(roll())}>
-                Roll Dice
+          <button
+            type="button"
+            onClick={() => setBoardZoom((z) => !z)}
+            className="btn-outline inline-flex shrink-0 items-center gap-1 px-2.5 py-1 text-[11px]"
+          >
+            {boardZoom ? <ZoomOut size={13} /> : <ZoomIn size={13} />}
+            {boardZoom ? 'Fit' : 'Zoom'}
+          </button>
+        </div>
+
+        <div
+          ref={boardWrapRef}
+          className={
+            boardZoom
+              ? 'max-h-[64vh] w-full overflow-auto rounded-2xl border border-white/10'
+              : 'flex w-full justify-center'
+          }
+        >
+          <Board
+            s={s}
+            sel={sel}
+            mine={mine}
+            isHost={host}
+            turnSecs={turnSecs}
+            animSpeed={animSpeed}
+            zoomed={boardZoom}
+            pick={setSel}
+            act={act}
+            onSkipMove={skipMove}
+            onRematch={handleRematch}
+          />
+        </div>
+
+        {/* Mobile Sticky Bottom Action Bar (<640px) */}
+        <div className="card fixed right-2.5 bottom-2.5 left-2.5 z-30 flex flex-wrap items-center justify-center gap-2 border-white/20 bg-[#121626]/95 p-2.5 shadow-[0_10px_35px_rgba(0,0,0,0.85)] sm:hidden">
+          {s.paused ? (
+            host ? (
+              <button
+                type="button"
+                className="btn flex-1"
+                onClick={() => apply({ type: 'PAUSE_TOGGLE' })}
+              >
+                Resume Match
               </button>
-              {p.jail > 0 && (
+            ) : (
+              <span className="text-xs font-semibold text-amber-300">Paused by host</span>
+            )
+          ) : s.phase === 'OVER' && winner ? (
+            <div className="flex w-full items-center gap-2">
+              <span className="flex-1 truncate text-xs font-bold text-amber-300">
+                {winner.name} wins!
+              </span>
+              {host && (
+                <button type="button" className="btn py-1.5 text-xs" onClick={handleRematch}>
+                  Rematch
+                </button>
+              )}
+              <button type="button" className="btn-outline py-1.5 text-xs" onClick={requestLeave}>
+                Lobby
+              </button>
+            </div>
+          ) : (
+            <>
+              {s.phase === 'ROLL' && mine && (
+                <>
+                  <button type="button" className="btn flex-1" onClick={() => act(roll())}>
+                    Roll Dice
+                  </button>
+                  {p.jail > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-outline text-xs"
+                        disabled={p.cash < 50}
+                        onClick={() => act({ type: 'BAIL' })}
+                      >
+                        Bail $50
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-outline text-xs"
+                        disabled={p.free <= 0}
+                        onClick={() => act({ type: 'CARD' })}
+                      >
+                        Card
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+              {s.phase === 'ROLLING' && (
+                <span className="text-xs font-bold text-violet-300">Rolling dice…</span>
+              )}
+              {s.phase === 'MOVING' && (
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="text-xs text-slate-300">Moving {s.dice[0] + s.dice[1]} spaces…</span>
+                  {host && (
+                    <button type="button" className="btn-outline py-1 text-xs" onClick={skipMove}>
+                      Skip
+                    </button>
+                  )}
+                </div>
+              )}
+              {s.phase === 'BUY' && mine && (
                 <>
                   <button
                     type="button"
-                    className="btn-outline text-xs"
-                    disabled={p.cash < 50}
-                    onClick={() => act({ type: 'BAIL' })}
+                    className="btn-emerald flex-1"
+                    disabled={p.cash < TILES[p.pos].price}
+                    onClick={() => act({ type: 'BUY' })}
                   >
-                    Bail $50
+                    Buy {TILES[p.pos].name} (${TILES[p.pos].price})
                   </button>
-                  <button
-                    type="button"
-                    className="btn-outline text-xs"
-                    disabled={p.free <= 0}
-                    onClick={() => act({ type: 'CARD' })}
-                  >
-                    Card
+                  <button type="button" className="btn-outline" onClick={() => act({ type: 'PASS' })}>
+                    {s.rules.auctions ? 'Auction' : 'Pass'}
                   </button>
                 </>
               )}
+              {s.phase === 'END' && mine && p.cash >= 0 && (
+                <button type="button" className="btn flex-1" onClick={() => act({ type: 'END' })}>
+                  {s.dbl && !p.jail ? 'Roll Again' : 'End Turn'}
+                </button>
+              )}
+              {p.cash < 0 && s.phase !== 'ROLLING' && s.phase !== 'MOVING' && s.phase !== 'AUCTION' && mine && (
+                <button type="button" className="btn-danger flex-1" onClick={() => act({ type: 'BANKRUPT' })}>
+                  Declare Bankruptcy
+                </button>
+              )}
+              {!mine && s.phase !== 'MOVING' && s.phase !== 'ROLLING' && (
+                <span className="text-xs text-slate-300">{p.name}’s turn…</span>
+              )}
             </>
-          )}
-          {s.phase === 'BUY' && mine && (
-            <>
-              <button
-                type="button"
-                className="btn-emerald flex-1"
-                disabled={p.cash < TILES[p.pos].price}
-                onClick={() => act({ type: 'BUY' })}
-              >
-                Buy {TILES[p.pos].name} (${TILES[p.pos].price})
-              </button>
-              <button type="button" className="btn-outline" onClick={() => act({ type: 'PASS' })}>
-                {s.rules.auctions ? 'Auction' : 'Pass'}
-              </button>
-            </>
-          )}
-          {s.phase === 'END' && mine && p.cash >= 0 && (
-            <button type="button" className="btn flex-1" onClick={() => act({ type: 'END' })}>
-              {s.dbl && !p.jail ? 'Roll Again' : 'End Turn'}
-            </button>
-          )}
-          {p.cash < 0 && s.phase !== 'ROLLING' && s.phase !== 'MOVING' && s.phase !== 'AUCTION' && mine && (
-            <button type="button" className="btn-danger flex-1" onClick={() => act({ type: 'BANKRUPT' })}>
-              Declare Bankruptcy
-            </button>
           )}
         </div>
       </section>
@@ -750,9 +1119,20 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <button type="button" className="btn w-full" onClick={leave}>
-              Play New Match
-            </button>
+            <div className="flex gap-2">
+              {host && (
+                <button
+                  type="button"
+                  className="btn inline-flex flex-1 items-center justify-center gap-1.5"
+                  onClick={handleRematch}
+                >
+                  <RotateCcw size={14} /> Rematch
+                </button>
+              )}
+              <button type="button" className="btn-outline flex-1" onClick={() => performLeave(false)}>
+                Lobby
+              </button>
+            </div>
           </div>
         )}
 
@@ -911,6 +1291,30 @@ export default function App() {
           onClose={() => setTradeOpen(false)}
           act={act}
         />
+      )}
+
+      {helpOpen && <HelpModal rules={s.rules} onClose={() => setHelpOpen(false)} />}
+
+      {confirmLeave && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="card w-full max-w-sm space-y-3 border-white/15 p-5">
+            <div className="flex items-center gap-2 text-amber-300">
+              <AlertTriangle size={18} />
+              <h3 className="display text-base font-bold text-white">Leave Current Match?</h3>
+            </div>
+            <p className="text-xs text-slate-300">
+              Your match progress will be saved in the lobby under <b>Rejoin Match</b> until you start a new game.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className="btn-outline text-xs" onClick={() => setConfirmLeave(false)}>
+                Keep Playing
+              </button>
+              <button type="button" className="btn-danger text-xs" onClick={() => performLeave(true)}>
+                Save &amp; Leave
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

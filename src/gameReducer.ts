@@ -75,6 +75,8 @@ export interface State {
   auction: Auction | null;
   trade: TradeOffer | null;
   turnEndsAt: number;
+  paused: boolean;
+  pauseRem: number;
   lastEvent: string;
   log: string[];
 }
@@ -97,6 +99,7 @@ export type Action =
   | { type: 'TRADE_ACCEPT' }
   | { type: 'TRADE_DECLINE' }
   | { type: 'TRADE_CANCEL' }
+  | { type: 'PAUSE_TOGGLE'; now?: number }
   | { type: 'BANKRUPT'; now?: number }
   | { type: 'END'; now?: number }
   | { type: 'TIMEOUT'; now?: number };
@@ -158,6 +161,8 @@ export function newGame(seats: SeatInput[], rules: Rules = DEFAULT_RULES, now = 
     auction: null,
     trade: null,
     turnEndsAt: timerFor(rules, 'ROLL', now),
+    paused: false,
+    pauseRem: 0,
     lastEvent: 'Game started — roll the dice to begin.',
     log: ['Game started'],
   };
@@ -262,6 +267,27 @@ function finalizeAuction(s: State, now: number, logMsg: (m: string) => void) {
 export function reducer(prev: State, a: Action): State {
   if (prev.phase === 'OVER') return prev;
   const now = 'now' in a && a.now !== undefined ? a.now : Date.now();
+  if (a.type === 'PAUSE_TOGGLE') {
+    const s: State = structuredClone(prev);
+    if (!s.paused) {
+      const targetEnd = s.phase === 'AUCTION' && s.auction ? s.auction.endsAt : s.turnEndsAt;
+      s.pauseRem = targetEnd > 0 ? Math.max(1000, targetEnd - now) : 0;
+      s.paused = true;
+      s.lastEvent = 'Match paused';
+      s.log = ['Match paused', ...s.log].slice(0, 50);
+    } else {
+      if (s.pauseRem > 0) {
+        if (s.phase === 'AUCTION' && s.auction) s.auction.endsAt = now + s.pauseRem;
+        else if (s.turnEndsAt > 0) s.turnEndsAt = now + s.pauseRem;
+      }
+      s.pauseRem = 0;
+      s.paused = false;
+      s.lastEvent = 'Match resumed';
+      s.log = ['Match resumed', ...s.log].slice(0, 50);
+    }
+    return s;
+  }
+  if (prev.paused) return prev;
   const s: State = structuredClone(prev);
   const p = s.players[s.turn];
 

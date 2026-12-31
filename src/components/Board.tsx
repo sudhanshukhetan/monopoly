@@ -4,13 +4,17 @@ import {
   CornerUpLeft,
   Crown,
   Droplets,
+  FastForward,
   Gift,
   HelpCircle,
   Home,
   Lock,
   Palmtree,
+  Pause,
   Plane,
+  Play,
   Receipt,
+  RotateCcw,
   ShieldAlert,
   Timer,
   Trophy,
@@ -54,7 +58,16 @@ const FACE_ROTATION: Record<number, [number, number]> = {
 function JailLogo({ className = 'size-4' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-label="Jail logo">
-      <rect x="2" y="3" width="20" height="18" rx="3" fill="rgba(15,23,42,0.75)" stroke="#FBBF24" strokeWidth="1.7" />
+      <rect
+        x="2"
+        y="3"
+        width="20"
+        height="18"
+        rx="3"
+        fill="rgba(15,23,42,0.8)"
+        stroke="#FBBF24"
+        strokeWidth="1.7"
+      />
       <line x1="7" y1="3.5" x2="7" y2="20.5" stroke="#FDE68A" strokeWidth="1.6" />
       <line x1="12" y1="3.5" x2="12" y2="20.5" stroke="#FDE68A" strokeWidth="1.6" />
       <line x1="17" y1="3.5" x2="17" y2="20.5" stroke="#FDE68A" strokeWidth="1.6" />
@@ -88,11 +101,13 @@ function Dice3D({
   value,
   rollTick,
   isRolling,
+  isIdle,
   variant,
 }: {
   value: number;
   rollTick: number;
   isRolling: boolean;
+  isIdle: boolean;
   variant: 'a' | 'b';
 }) {
   const [rx, ry] = FACE_ROTATION[value] ?? FACE_ROTATION[1];
@@ -101,7 +116,11 @@ function Dice3D({
   const spinZ = variant === 'a' ? rollTick * 360 : -rollTick * 360;
 
   return (
-    <div className="relative flex flex-col items-center">
+    <div
+      className={`relative flex flex-col items-center transition-all duration-200 ${
+        isIdle ? 'scale-90 opacity-25 blur-[0.8px]' : 'scale-100 opacity-100'
+      }`}
+    >
       {isRolling && (
         <div className="pointer-events-none absolute -inset-3 rounded-full bg-violet-500/35 blur-lg" />
       )}
@@ -113,7 +132,6 @@ function Dice3D({
               transform: `rotateZ(${spinZ}deg) rotateX(${spinX + rx}deg) rotateY(${spinY + ry}deg)`,
             }}
           >
-            {/* Inner core planes so 3D rotation looks solid from every angle */}
             <div className="dice-core" />
             <div className="dice-core" style={{ transform: 'rotateY(90deg)' }} />
             <div className="dice-core" style={{ transform: 'rotateX(90deg)' }} />
@@ -156,7 +174,7 @@ function tileSurface(t: Tile, idx: number, ownerColor?: string): string {
     return `linear-gradient(160deg, ${c}3d 0%, ${c}18 65%, rgba(20,25,40,0.92) 100%)`;
   }
   if (idx === 0) return 'linear-gradient(135deg, rgba(16,185,129,0.42), rgba(20,184,166,0.18))';
-  if (idx === 10) return 'linear-gradient(135deg, rgba(51,65,85,0.55), rgba(30,41,59,0.85))';
+  if (idx === 10) return 'linear-gradient(135deg, rgba(51,65,85,0.6), rgba(30,41,59,0.9))';
   if (idx === 20) return 'linear-gradient(135deg, rgba(6,182,212,0.38), rgba(16,185,129,0.20))';
   if (idx === 30) return 'linear-gradient(135deg, rgba(244,63,94,0.42), rgba(220,38,38,0.18))';
   if (t.group === 8) return 'linear-gradient(150deg, rgba(56,189,248,0.28), rgba(99,102,241,0.18))';
@@ -171,23 +189,32 @@ export default function Board({
   s,
   sel,
   mine,
+  isHost,
   turnSecs,
+  animSpeed,
+  zoomed,
   pick,
   act,
+  onSkipMove,
+  onRematch,
 }: {
   s: State;
   sel: number;
   mine: boolean;
+  isHost: boolean;
   turnSecs: number;
+  animSpeed: 'normal' | 'fast' | 'skip';
+  zoomed?: boolean;
   pick: (i: number) => void;
   act: (a: Action) => void;
+  onSkipMove?: () => void;
+  onRematch?: () => void;
 }) {
   const cur = s.players[s.turn];
   const winner = s.phase === 'OVER' ? s.players.find((x) => !x.out) : undefined;
   const landedTile = TILES[cur.pos];
   const mult = s.rules.x2Rent ? 2 : 1;
 
-  // Latch dice & increment rollTick together before paint so CSS 3D transitions NEVER snap
   const [diceAnim, setDiceAnim] = useState<{ d: [number, number]; tick: number }>({
     d: s.dice,
     tick: 0,
@@ -207,6 +234,7 @@ export default function Board({
   }, [s.phase, s.dice]);
 
   const isRolling = s.phase === 'ROLLING';
+  const isIdleDice = s.phase === 'ROLL';
   const showMatchIntro = s.log.length === 1 && s.turn === 0 && s.phase === 'ROLL';
 
   const landedHint =
@@ -216,10 +244,17 @@ export default function Board({
         ? `Airport rent $${25 * mult}–$${200 * mult}`
         : `Utility ${4 * mult}× / ${10 * mult}× dice`;
 
+  const speedClass = animSpeed === 'fast' ? 'speed-fast' : animSpeed === 'skip' ? 'speed-skip' : '';
+
   return (
     <div
-      className="animate-enter-board grid aspect-square w-full max-w-[min(95vh,920px)] gap-[3px] rounded-2xl border border-white/20 bg-gradient-to-br from-indigo-950/90 via-[#121629] to-fuchsia-950/80 p-2 shadow-[0_28px_95px_rgba(0,0,0,0.82),0_0_50px_rgba(139,92,246,0.22)]"
-      style={{ gridTemplate: 'repeat(11,minmax(0,1fr))/repeat(11,minmax(0,1fr))' }}
+      className={`animate-enter-board grid aspect-square gap-[3px] rounded-2xl border border-white/20 bg-gradient-to-br from-indigo-950/90 via-[#121629] to-fuchsia-950/80 p-1.5 shadow-[0_28px_95px_rgba(0,0,0,0.82),0_0_50px_rgba(139,92,246,0.22)] sm:p-2 ${speedClass} ${
+        zoomed ? 'w-[680px] min-w-[680px]' : 'w-full max-w-[min(95vh,920px)]'
+      }`}
+      style={{
+        gridTemplate:
+          '1.35fr repeat(9, minmax(0, 1fr)) 1.35fr / 1.35fr repeat(9, minmax(0, 1fr)) 1.35fr',
+      }}
     >
       {TILES.map((t, i) => {
         const [r, c] = cell(i);
@@ -228,7 +263,7 @@ export default function Board({
         const owner = d ? s.players[d.o] : undefined;
         const here = s.players.filter((p) => !p.out && p.pos === i);
 
-        // Special Jail Corner Tile (tile 10): separate IN JAIL (behind bars) vs OUT / VISITING
+        // Tile 10: Spacious 1.35fr × 1.35fr Jail corner with clear inside-jail vs visiting zone
         if (i === 10) {
           const inJail = here.filter((p) => p.jail > 0);
           const visiting = here.filter((p) => p.jail === 0);
@@ -244,20 +279,17 @@ export default function Board({
                 gridColumn: c,
                 background: tileSurface(t, i),
               }}
-              className={`group relative flex min-w-0 overflow-hidden rounded-[6px] border border-amber-400/35 text-[clamp(6.5px,0.82vw,10.5px)] leading-tight text-white transition-all hover:z-10 hover:scale-[1.03] ${
+              className={`group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-[6px] border border-amber-400/40 p-1 text-[clamp(6.5px,0.85vw,10.5px)] leading-tight text-white transition-all hover:z-10 hover:scale-[1.03] ${
                 sel === i ? 'z-10 ring-2 ring-white shadow-[0_0_20px_rgba(255,255,255,0.55)]' : ''
               }`}
             >
-              {/* Inner Jail Cell (Top-Right) with iron bars & Jail Logo */}
-              <div className="absolute top-1 right-1 flex h-[64%] w-[64%] flex-col items-center justify-between overflow-hidden rounded-[4px] border border-amber-400/75 bg-gradient-to-br from-amber-600/45 via-orange-700/35 to-rose-800/40 p-0.5 shadow-inner">
+              {/* Top-Right Barred Jail Cell */}
+              <div className="relative ml-auto flex h-[64%] w-[66%] flex-col items-center justify-between overflow-hidden rounded-[5px] border border-amber-400/80 bg-gradient-to-br from-amber-600/45 via-orange-700/35 to-rose-800/40 p-1 shadow-inner">
                 <div className="flex items-center gap-0.5">
-                  <JailLogo className="size-3 sm:size-3.5" />
-                  <span className="text-[0.82em] font-black tracking-wide text-amber-200">
-                    JAIL
-                  </span>
+                  <JailLogo className="size-3.5 sm:size-4" />
+                  <span className="text-[0.85em] font-black tracking-wide text-amber-200">JAIL</span>
                 </div>
 
-                {/* Tokens locked INSIDE Jail */}
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-0.5">
                   {inJail.map((p) => {
                     const idx = s.players.indexOf(p);
@@ -273,12 +305,11 @@ export default function Board({
                   })}
                 </div>
 
-                {/* Vertical Iron Prison Bars overlay */}
                 <div className="jail-bars pointer-events-none absolute inset-0 z-20" />
               </div>
 
-              {/* Outer "Visiting / Out of Jail" L-strip (Left & Bottom) */}
-              <div className="mt-auto flex w-full items-end justify-between p-1">
+              {/* Bottom-Left Visiting Walkway */}
+              <div className="flex w-full items-end justify-between pt-0.5">
                 <span className="text-[0.76em] font-bold uppercase tracking-wider text-slate-300">
                   Visit
                 </span>
@@ -307,7 +338,7 @@ export default function Board({
         const bandEl = hasBand ? (
           <span
             className={`flex shrink-0 items-center justify-center gap-0.5 text-[9px] font-bold text-white ${
-              isVertBand ? 'h-full w-[22%] flex-col' : 'h-[23%] w-full'
+              isVertBand ? 'h-full w-[15%] flex-col' : 'h-[21%] w-full'
             }`}
             style={{
               background: `linear-gradient(135deg, ${COLORS[t.group]}, ${COLORS[t.group]}cc)`,
@@ -328,6 +359,7 @@ export default function Board({
         ) : null;
 
         const orderBandFirst = side === 'bottom' || side === 'right';
+        const displayName = i === 20 && s.rules.vacationCash ? 'Vacation' : t.name;
 
         return (
           <button
@@ -343,7 +375,7 @@ export default function Board({
                 ? `inset 0 0 0 1.5px ${owner.color}`
                 : 'inset 0 1px 0 rgba(255,255,255,0.12)',
             }}
-            className={`group relative flex min-w-0 overflow-hidden rounded-[6px] border border-white/15 text-[clamp(7px,0.9vw,11.5px)] leading-tight text-white transition-all hover:z-10 hover:scale-[1.03] hover:brightness-115 ${
+            className={`group relative flex min-w-0 overflow-hidden rounded-[6px] border border-white/15 text-[clamp(6.5px,0.85vw,11px)] leading-tight text-white transition-all hover:z-10 hover:scale-[1.03] hover:brightness-115 ${
               isVertBand ? 'flex-row' : 'flex-col'
             } ${
               sel === i
@@ -354,10 +386,10 @@ export default function Board({
             {orderBandFirst && bandEl}
 
             <div className="relative flex min-w-0 flex-1 flex-col items-center justify-between p-0.5 text-center">
-              <div className="flex flex-1 flex-col items-center justify-center gap-0.5 px-0.5">
+              <div className="flex w-full flex-1 flex-col items-center justify-center gap-0.5 px-0.5">
                 {t.group === 8 && t.flag ? (
                   <div className="flex items-center gap-1">
-                    <Plane size={12} className="text-sky-300" />
+                    <Plane size={11} className="text-sky-300" />
                     <CountryFlag code={t.flag} className="h-2.5 w-3.5 sm:h-3 sm:w-4" />
                   </div>
                 ) : t.flag ? (
@@ -365,25 +397,27 @@ export default function Board({
                 ) : (
                   <TileGlyph idx={i} name={t.name} group={t.group} />
                 )}
+
                 <span
-                  className={`line-clamp-2 font-bold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-                    side === 'corner' ? 'text-[1.06em] font-extrabold text-white' : 'text-white'
-                  }`}
+                  className={`max-w-full break-words leading-[1.06] font-bold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                    displayName.length >= 10 ? 'text-[0.84em]' : ''
+                  } ${side === 'corner' ? 'text-[1.04em] font-extrabold text-white' : 'text-white'}`}
                 >
-                  {i === 20 && s.rules.vacationCash ? 'Vacation' : t.name}
+                  {displayName}
                 </span>
+
                 {t.price > 0 && (
-                  <span className="tabular rounded bg-black/35 px-1 py-[0.5px] text-[0.9em] font-bold text-emerald-300">
+                  <span className="tabular rounded bg-black/35 px-1 py-[0.5px] text-[0.88em] font-bold text-emerald-300">
                     ${t.price}
                   </span>
                 )}
                 {i === 0 && (
-                  <span className="tabular rounded bg-emerald-500/25 px-1 text-[0.88em] font-bold text-emerald-200">
+                  <span className="tabular rounded bg-emerald-500/25 px-1 text-[0.86em] font-bold text-emerald-200">
                     +${s.rules.doubleGo ? 400 : 200}
                   </span>
                 )}
                 {i === 20 && s.rules.vacationCash && s.pot > 0 && (
-                  <span className="tabular rounded bg-cyan-500/30 px-1 text-[0.88em] font-bold text-cyan-200">
+                  <span className="tabular rounded bg-cyan-500/30 px-1 text-[0.86em] font-bold text-cyan-200">
                     ${s.pot}
                   </span>
                 )}
@@ -395,7 +429,11 @@ export default function Board({
               </div>
 
               {here.length > 0 && (
-                <div className={`${showMatchIntro ? 'animate-enter-token ' : ''}flex flex-wrap items-center justify-center gap-0.5 pb-0.5`}>
+                <div
+                  className={`${
+                    showMatchIntro ? 'animate-enter-token ' : ''
+                  }flex flex-wrap items-center justify-center gap-0.5 pb-0.5`}
+                >
                   {here.map((p) => {
                     const idx = s.players.indexOf(p);
                     return (
@@ -403,7 +441,7 @@ export default function Board({
                         key={idx}
                         color={p.color}
                         icon={p.icon}
-                        size={here.length > 2 ? 15 : 19}
+                        size={here.length > 2 ? 15 : 18}
                         active={idx === s.turn}
                       />
                     );
@@ -468,45 +506,56 @@ export default function Board({
         </div>
 
         {/* Center Crest, True 3D Dice & Action Dock */}
-        <div className="animate-enter-up my-auto flex w-full max-w-md flex-col items-center gap-3 sm:gap-4">
+        <div className="animate-enter-up my-auto flex w-full max-w-md flex-col items-center gap-2.5 sm:gap-4">
           {showMatchIntro && (
             <div className="animate-enter-splash pointer-events-none rounded-full border border-emerald-400/45 bg-gradient-to-r from-emerald-500/25 via-indigo-500/25 to-fuchsia-500/25 px-3.5 py-1 text-[11px] font-bold tracking-wider text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.28)]">
               Match Started — Roll to Begin!
             </div>
           )}
+
           <div className="flex flex-col items-center">
             <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-gradient-to-r from-violet-500/20 via-fuchsia-500/20 to-amber-500/20 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.22em] text-amber-200">
               <Crown size={10} className="text-amber-300" /> Global Property Arena
             </span>
-            <h1 className="display bg-gradient-to-r from-sky-200 via-white to-fuchsia-300 bg-clip-text text-[clamp(28px,4.6vw,58px)] font-black leading-none tracking-tight text-transparent drop-shadow-[0_6px_28px_rgba(168,85,247,0.45)]">
+            <h1 className="display bg-gradient-to-r from-sky-200 via-white to-fuchsia-300 bg-clip-text text-[clamp(26px,4.4vw,56px)] font-black leading-none tracking-tight text-transparent drop-shadow-[0_6px_28px_rgba(168,85,247,0.45)]">
               MONOPOLY
             </h1>
             <div className="mt-1.5 h-[2px] w-36 rounded-full bg-gradient-to-r from-sky-400 via-violet-400 to-pink-400 opacity-75" />
           </div>
 
-          {/* Real 3D Six-Faced Dice Cubes */}
-          <div className="flex flex-col items-center gap-1.5 py-1">
+          {/* Real 3D Six-Faced Dice Cubes (dimmed/idle on ROLL so previous player's dice never mislead) */}
+          <div className="relative flex flex-col items-center gap-1.5 py-1">
             <div className="flex items-center gap-6 sm:gap-7">
               <Dice3D
                 value={diceAnim.d[0]}
                 rollTick={diceAnim.tick}
                 isRolling={isRolling}
+                isIdle={isIdleDice}
                 variant="a"
               />
               <Dice3D
                 value={diceAnim.d[1]}
                 rollTick={diceAnim.tick}
                 isRolling={isRolling}
+                isIdle={isIdleDice}
                 variant="b"
               />
             </div>
+
+            {isIdleDice && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="rounded-full border border-white/20 bg-[#0f1426]/85 px-3 py-1 text-[11px] font-bold tracking-wide text-slate-200 shadow-lg backdrop-blur-sm">
+                  {mine ? 'Your Turn — Roll Dice' : `Waiting for ${cur.name}…`}
+                </span>
+              </div>
+            )}
 
             {isRolling ? (
               <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-violet-300">
                 Rolling 3D Dice…
               </span>
             ) : (
-              s.phase !== 'ROLL' &&
+              !isIdleDice &&
               s.phase !== 'OVER' && (
                 <div className="flex items-center gap-1.5">
                   <span className="tabular rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white">
@@ -517,6 +566,15 @@ export default function Board({
                       Doubles!
                     </span>
                   )}
+                  {s.phase === 'MOVING' && isHost && onSkipMove && (
+                    <button
+                      type="button"
+                      onClick={onSkipMove}
+                      className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold text-violet-200 hover:bg-violet-500/35"
+                    >
+                      <FastForward size={10} /> Skip
+                    </button>
+                  )}
                 </div>
               )
             )}
@@ -525,12 +583,23 @@ export default function Board({
           {/* Embedded Center Controls (sm+) */}
           <div className="hidden w-full flex-col items-center gap-2 sm:flex">
             {s.phase === 'OVER' && winner && (
-              <div className="card flex w-full items-center justify-center gap-2.5 border-amber-400/40 bg-amber-500/20 px-4 py-3">
-                <Trophy size={20} className="text-amber-300" />
-                <span className="font-bold text-white">{winner.name} wins!</span>
-                <span className="tabular text-xs font-semibold text-emerald-300">
-                  (${netWorth(s, s.players.indexOf(winner)).toLocaleString()} NW)
-                </span>
+              <div className="card flex w-full flex-wrap items-center justify-between gap-2.5 border-amber-400/40 bg-amber-500/20 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Trophy size={20} className="text-amber-300" />
+                  <span className="font-bold text-white">{winner.name} wins!</span>
+                  <span className="tabular text-xs font-semibold text-emerald-300">
+                    (${netWorth(s, s.players.indexOf(winner)).toLocaleString()} NW)
+                  </span>
+                </div>
+                {isHost && onRematch && (
+                  <button
+                    type="button"
+                    onClick={onRematch}
+                    className="btn inline-flex items-center gap-1.5 py-1.5 text-xs"
+                  >
+                    <RotateCcw size={13} /> Rematch
+                  </button>
+                )}
               </div>
             )}
 
@@ -640,6 +709,28 @@ export default function Board({
           {s.rules.noJailRent && <span className="rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5">No Jail Rent</span>}
           {s.rules.turnTimer > 0 && <span className="rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2 py-0.5">{s.rules.turnTimer}s Clock</span>}
         </div>
+
+        {/* Pause Overlay inside Center Table */}
+        {s.paused && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-xl bg-[#090b14]/82 p-4 backdrop-blur-md">
+            <div className="flex size-12 items-center justify-center rounded-full border border-amber-400/40 bg-amber-500/20 text-amber-300">
+              <Pause size={22} />
+            </div>
+            <h3 className="display text-2xl font-extrabold text-white">Match Paused</h3>
+            <p className="text-xs text-slate-300">
+              {isHost ? 'Timers and AI turns are frozen.' : 'Waiting for the host to resume.'}
+            </p>
+            {isHost && (
+              <button
+                type="button"
+                className="btn inline-flex items-center gap-1.5 px-5 py-2"
+                onClick={() => act({ type: 'PAUSE_TOGGLE' })}
+              >
+                <Play size={14} /> Resume Match
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

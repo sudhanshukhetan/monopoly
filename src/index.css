@@ -393,6 +393,22 @@ select.field option {
   animation: enter-splash 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.speed-fast .dice-cube {
+  transition-duration: 0.3s;
+}
+.speed-fast .animate-dice-hop,
+.speed-fast .animate-dice-shadow {
+  animation-duration: 0.3s;
+}
+
+.speed-skip .dice-cube {
+  transition-duration: 0.04s;
+}
+.speed-skip .animate-dice-hop,
+.speed-skip .animate-dice-shadow {
+  animation-duration: 0.04s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-enter-up,
   .animate-enter-board,
